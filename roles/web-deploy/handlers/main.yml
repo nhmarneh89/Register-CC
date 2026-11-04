@@ -1,0 +1,10 @@
+---
+# handlers file for web-deploy
+  - name: restart web
+    ansible.builtin.service:
+      name: "{{ httpd_service }}"
+      state: restarted
+  - name: restart firewall
+    ansible.builtin.service:
+      name: firewalld
+      state: restarted

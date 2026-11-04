@@ -1,0 +1,101 @@
+---
+- name: Playbook to handle node registration to SBM RedHat Satellite
+  hosts: all
+  become: true
+  vars_files:
+    - vars-files/reg-vars.yml
+
+  tasks:
+    - name: Inspect current subscription registration status
+      ansible.builtin.command: subscription-manager identity
+      register: rhsm_identity
+      changed_when: false
+      failed_when: false
+
+    - name: Inspect current subscription config settings
+      ansible.builtin.command: subscription-manager config
+      register: rhsm_config
+      changed_when: false
+      failed_when: false
+
+    - name: Determine current host state
+      ansible.builtin.set_fact:
+        is_registered: "{{ rhsm_identity.rc == 0 }}"
+        is_satellite_registered: "{{ rhsm_identity.rc == 0 and satellite_fqdn in rhsm_config.stdout }}"
+        is_redhat_portal_registered: "{{ rhsm_identity.rc == 0 and satellite_fqdn not in rhsm_config.stdout }}"
+
+    - name: Display detected status
+      ansible.builtin.debug:
+        msg: >-
+          Host State:
+          {% if is_satellite_registered %}
+          Already registered to SBM Satellite. No action required.
+          {% elif is_redhat_portal_registered %}
+          Registered directly to Red Hat Customer Portal. Will unregister and switch to Satellite.
+          {% else %}
+          Unregistered node. Proceeding with registration.
+          {% endif %}
+
+    # -------------------------------------------------------------------
+    # State 2 Action: Unregister from RH Customer Portal if needed
+    # -------------------------------------------------------------------
+    - name: Unregister from Red Hat Customer Portal
+      ansible.builtin.command:
+        cmd: subscription-manager unregister
+      register: unregister_result
+      when: is_redhat_portal_registered
+      changed_when: unregister_result.rc == 0
+      failed_when: unregister_result.rc != 0
+    - name: Remove old Katello consumer packages if switching
+      ansible.builtin.yum:
+        name: katello-ca-consumer-*
+        state: absent
+      when: is_redhat_portal_registered
+
+    # -------------------------------------------------------------------
+    # State 2 & 3 Action: Prepare environment & Register to Satellite
+    # -------------------------------------------------------------------
+    - name: Registration & Configuration Block
+      when: not is_satellite_registered
+      block:
+        - name: Ensure Satellite entry exists in /etc/hosts
+          ansible.builtin.lineinfile:
+            path: /etc/hosts
+            line: "{{ satellite_ip }} {{ satellite_fqdn }} {{ satellite_short_name }}"
+            state: present
+
+        - name: Ensure DNS servers are present in /etc/resolv.conf
+          ansible.builtin.lineinfile:
+            path: /etc/resolv.conf
+            line: "{{ item }}"
+            state: present
+          loop: "{{ dns_servers }}"
+
+        - name: Install Katello CA consumer package from Satellite
+          ansible.builtin.dnf:  # Use 'ansible.builtin.yum' if using older RHEL versions
+            name: "http://{{ satellite_fqdn }}/pub/katello-ca-consumer-latest.noarch.rpm"
+            state: present
+            disable_gpg_check: true
+
+        - name: Register host to SBM Satellite using Activation Key
+          ansible.builtin.command: >-
+            subscription-manager register --org="Default_Organization"
+            --activationkey="{{ activation_keys[ansible_facts.architecture] }}"
+          register: registration_result
+          changed_when: registration_result.rc == 0
+          failed_when: registration_result.rc != 0
+      rescue:
+        - name: Report registration failures
+          ansible.builtin.fail:
+            msg: "Registration failed on {{ inventory_hostname }}. Check network reachability and Satellite log outputs."
+
+    - name: Verify final registration status
+      ansible.builtin.command: subscription-manager identity
+      register: final_identity_check
+      changed_when: false
+      when: not is_satellite_registered
+
+    - name: Confirm success
+      ansible.builtin.debug:
+        msg: "System successfully registered to SBM Red Hat Satellite."
+      when: not is_satellite_registered and final_identity_check.rc == 0

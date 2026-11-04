@@ -1,0 +1,20 @@
+[dev]
+server1  ansible_host=192.168.100.243 
+[prod]
+server3 ansible_host=192.168.100.245 
+[test]
+server2 ansible_host=192.168.100.244 
+[dev_env]
+server1
+server3
+[webserver]
+node2 ansible_host=192.168.100.247 
+node1 ansible_host=192.168.100.246 
+[balancer]
+node3 ansible_host=192.168.100.248 
+node4 ansible_host=192.168.100.249 
+[solution:children]
+webserver
+balancer
+[kvm]
+kvm-node ansible_host=192.168.100.222 

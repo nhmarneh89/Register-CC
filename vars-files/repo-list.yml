@@ -1,0 +1,14 @@
+---
+repos:
+  - name: "RHEL repo"
+    description: "This is for rhel repo"
+    baseurl: "https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/os"
+    filename: "rhel.repo"
+  - name: "IBM repo"
+    description: "This is for IBM repo"
+    baseurl: "https://ibm.com/repo"
+    filename: "ibm.repo"
+  - name: "oracle repo"
+    description: "This is for oracle repo"
+    baseurl: "https://oracle.com/repo"
+    filename: "oracle.repo"

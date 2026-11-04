@@ -1,0 +1,10 @@
+---
+satellite_ip: "192.168.100.171"
+satellite_fqdn: "sbmcc-satellite.sbm.cc.com.sa"
+satellite_short_name: "sbmcc-satellite"
+activation_keys:
+  x86_64: "X86-key"
+  ppc64le: "PPC-key"
+dns_servers:
+  - "nameserver 185.23.126.70"
+  - "nameserver 185.23.125.70"

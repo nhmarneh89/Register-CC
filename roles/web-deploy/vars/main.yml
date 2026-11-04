@@ -1,0 +1,4 @@
+---
+# vars file for web-deploy
+httpd_package: httpd
+httpd_service: httpd
