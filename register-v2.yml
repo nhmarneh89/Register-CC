@@ -6,6 +6,9 @@
     - vars-files/reg-vars.yml
 
   tasks:
+    # -------------------------------------------------------------------
+    # State 1 Action: Check registration status to determine next steps
+    # -------------------------------------------------------------------
     - name: Inspect current subscription registration status
       ansible.builtin.command: subscription-manager identity
       register: rhsm_identity

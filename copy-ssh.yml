@@ -1,0 +1,24 @@
+---
+- name: Copy SSH public key to managed hosts
+  hosts: all
+  become: true
+  vars_files: vars-files/vars.yml
+  tasks:
+    - name: Ensure the .ssh directory exists
+      ansible.builtin.file:
+        path: ~/.ssh
+        state: directory
+        mode: '0700'
+
+    - name: Copy the SSH public key to the managed hosts
+      block:
+        - name: Copy SSH public key
+          ansible.posix.authorized_key:
+            user: "{{ item.user }}"
+            state: present
+            key: "{{ item.key }}"
+          loop: "{{ remote_user_cred }}"
+      rescue:
+        - name: Handle error during SSH key copy
+          ansible.builtin.debug:
+            msg: "Failed to copy SSH key for user {{ item.user }}. Please check the key and user configuration."
