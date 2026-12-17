@@ -1,0 +1,76 @@
+---
+- name: Reset hosts to the state before Satellite registration
+  hosts: all
+  become: true
+  vars_files:
+    - vars-files/reg-vars.yml          # satellite_ip, satellite_fqdn, dns_servers, ...
+  vars_prompt:
+    - name: confirm_reset
+      prompt: "This unregisters hosts and removes the SSH key. Type 'yes' to continue"
+      private: false
+  vars:
+    ssh_pub_key_file: "{{ playbook_dir }}/.ssh/ansi-key.pub"
+
+  tasks:
+    - name: Safety check
+      ansible.builtin.assert:
+        that: confirm_reset == 'yes'
+        fail_msg: "Reset cancelled."
+      run_once: true
+
+    # 1. Unregister (needs the Satellite entry in /etc/hosts, so do it first)
+    - name: Check current registration
+      ansible.builtin.command: subscription-manager identity
+      register: rhsm_identity
+      changed_when: false
+      failed_when: false
+
+    - name: Unregister from Satellite
+      ansible.builtin.command: subscription-manager unregister
+      when: rhsm_identity.rc == 0
+
+    - name: Clean local subscription data
+      ansible.builtin.command: subscription-manager clean
+      changed_when: true
+
+    # 2. Remove what the Katello CA package set up
+    - name: Remove Katello CA consumer package
+      ansible.builtin.dnf:
+        name: "katello-ca-consumer-*"
+        state: absent
+
+    - name: Reset rhsm.conf values pointing to Satellite
+      ansible.builtin.command: "subscription-manager config --remove={{ item }}"
+      loop:
+        - server.hostname
+        - server.prefix
+        - rhsm.baseurl
+        - rhsm.repo_ca_cert
+      changed_when: true
+      failed_when: false
+
+    # 3. Remove the entries register-v2.yml added
+    - name: Remove Satellite entry from /etc/hosts
+      ansible.builtin.lineinfile:
+        path: /etc/hosts
+        regexp: '^{{ satellite_ip | regex_escape }}\s+{{ satellite_fqdn | regex_escape }}'
+        state: absent
+
+    - name: Remove DNS servers added to /etc/resolv.conf
+      ansible.builtin.lineinfile:
+        path: /etc/resolv.conf
+        line: "{{ item }}"
+        state: absent
+      loop: "{{ dns_servers }}"
+    - name: Restart network service to apply DNS changes
+      ansible.builtin.service:
+        name: NetworkManager
+        state: restarted
+
+    # 4. LAST: remove the SSH key (you lose key access after this)
+    - name: Remove ansi-key from ansi-user
+      ansible.posix.authorized_key:
+        user: ansi-user
+        state: absent
+        key: "{{ lookup('ansible.builtin.file', ssh_pub_key_file) }}"
+      become: false

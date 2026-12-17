@@ -12,9 +12,12 @@ node2 ansible_host=192.168.100.247
 node1 ansible_host=192.168.100.246 
 [balancer]
 node3 ansible_host=192.168.100.248 
-node4 ansible_host=192.168.100.249 
+node4 ansible_host=192.168.100.249
 [solution:children]
 webserver
 balancer
+[stage]
+clone1 ansible_host=192.168.100.250
+clone2 ansible_host=192.168.100.251
 [kvm]
 kvm-node ansible_host=192.168.100.222 

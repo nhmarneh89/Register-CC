@@ -1,0 +1,81 @@
+---
+# ---------------------------------------------------------------
+# Play 1: can we already log in as ansi-user with the key?
+# ---------------------------------------------------------------
+- name: Check key-based access
+  hosts: all
+  gather_facts: false
+  vars_prompt:
+    - name: bootstrap_password_input
+      prompt: "Admin password (only used for hosts without key access; Enter to skip)"
+      private: true
+      default: ""
+  tasks:
+    - name: Try to connect with ansi-user and the key
+      ansible.builtin.ping:
+      register: ping_result
+      ignore_unreachable: true
+
+    - name: Keep the admin password for later plays
+      ansible.builtin.set_fact:
+        bootstrap_password: "{{ bootstrap_password_input }}"
+      no_log: true
+
+    - name: Group hosts by whether they need the key
+      ansible.builtin.group_by:
+        key: "needs_key_{{ ping_result.unreachable | default(false) }}"
+
+# ---------------------------------------------------------------
+# Play 2: only the hosts that failed -> log in as admin, push key
+# ---------------------------------------------------------------
+- name: Copy SSH key using the admin account
+  hosts: needs_key_True
+  gather_facts: false
+  vars:
+    bootstrap_user: admin                       # change to your admin account
+    ssh_pub_key_file: "{{ playbook_dir }}/.ssh/ansi-key.pub"
+    ansible_user: "{{ bootstrap_user }}"
+    ansible_password: "{{ bootstrap_password }}"
+    ansible_become_password: "{{ bootstrap_password }}"
+    ansible_ssh_common_args: "-o PubkeyAuthentication=no -o StrictHostKeyChecking=accept-new"
+  become: "{{ bootstrap_user != 'root' }}"
+  tasks:
+    - name: Ensure ansi-user exists
+      ansible.builtin.user:
+        name: ansi-user
+        state: present
+
+    - name: Give ansi-user passwordless sudo
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/ansi-user
+        content: "ansi-user ALL=(ALL) NOPASSWD:ALL\n"
+        owner: root
+        group: root
+        mode: "0440"
+        validate: /usr/sbin/visudo -cf %s
+
+    - name: Install the public key for ansi-user
+      ansible.posix.authorized_key:
+        user: ansi-user
+        state: present
+        key: "{{ lookup('ansible.builtin.file', ssh_pub_key_file) }}"
+
+# ---------------------------------------------------------------
+# Play 3: re-test with the key; hosts that still fail drop out here
+# ---------------------------------------------------------------
+- name: Verify key-based access
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Reset any cached connection
+      ansible.builtin.meta: reset_connection
+
+    - name: Confirm ansi-user + key works
+      ansible.builtin.ping:
+
+# ---------------------------------------------------------------
+# Play 4: registration
+# ---------------------------------------------------------------
+- name: Register hosts to Satellite
+  ansible.builtin.import_playbook: register-v2.yml
+
