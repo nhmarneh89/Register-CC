@@ -1,0 +1,47 @@
+---
+- name: Show Satellite registration status of managed hosts
+  hosts: all
+  gather_facts: false
+  become: true
+  vars_files:
+    - vars-files/reg-vars.yml          # for satellite_fqdn
+
+  tasks:
+    - name: Check registration identity
+      ansible.builtin.command: subscription-manager identity
+      register: rhsm_identity
+      changed_when: false
+      failed_when: false
+      ignore_unreachable: true
+
+    - name: Check subscription config
+      ansible.builtin.command: subscription-manager config
+      register: rhsm_config
+      changed_when: false
+      failed_when: false
+      ignore_unreachable: true
+      when: not (rhsm_identity.unreachable | default(false))
+
+    - name: Work out the status
+      ansible.builtin.set_fact:
+        reg_status: >-
+          {% set err = rhsm_identity.msg | default('') | lower %}
+          {% if rhsm_identity.unreachable | default(false) %}
+          {% if 'permission denied' in err or 'publickey' in err %}SSH KEY NOT COPIED
+          {%- elif 'host key verification' in err %}SSH HOST KEY NOT ACCEPTED
+          {%- elif 'timed out' in err or 'no route' in err or 'refused' in err or 'could not resolve' in err %}NO CONNECTION (host down or SSH not reachable)
+          {%- else %}UNREACHABLE (SSH error)
+          {%- endif %}
+          {% elif rhsm_identity.rc != 0 %}NOT REGISTERED
+          {%- elif satellite_fqdn in rhsm_config.stdout %}REGISTERED - SBM Satellite
+          {%- else %}REGISTERED - Red Hat Customer Portal
+          {%- endif %}
+
+    - name: Build one status line per host
+      ansible.builtin.set_fact:
+        status_line: "{{ inventory_hostname }} : {{ reg_status | trim }}"
+
+    - name: Summary
+      run_once: true
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | sort | map('extract', hostvars, 'status_line') | list }}"

@@ -6,6 +6,4 @@ activation_keys:
   x86_64: "X86-key"
   ppc64le: "PPC-key"
 dns_servers:
-  - "nameserver 185.23.126.70"
-  - "nameserver 185.23.125.70"
   - "nameserver 8.8.8.8"
