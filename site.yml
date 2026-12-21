@@ -30,6 +30,8 @@
 # ---------------------------------------------------------------
 - name: Copy SSH key using the admin account
   hosts: needs_key_True
+  vars_files:
+    - pass_vault/pass.yml
   gather_facts: false
   vars:
     bootstrap_user: admin                       # change to your admin account
@@ -43,6 +45,7 @@
     - name: Ensure ansi-user exists
       ansible.builtin.user:
         name: ansi-user
+        password: "{{ pwhash | password_hash('sha512') }}"
         state: present
 
     - name: Give ansi-user passwordless sudo

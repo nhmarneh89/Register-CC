@@ -24,3 +24,9 @@ kvm-node ansible_host=192.168.100.222
 [ppc-rhel]
 power1 ansible_host=192.168.130.43
 power2 ansible_host=192.168.130.44
+[poc:children]
+webserver
+balancer
+stage
+kvm
+ppc-rhel

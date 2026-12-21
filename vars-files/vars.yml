@@ -4,6 +4,4 @@ remote_user_cred:
     key: "{{ lookup('file', '.ssh/test-key.pub') }}"
   - user: ansi-user
     key: "{{ lookup('file', '.ssh/ansi-key.pub') }}"
-old_accounts:
-  - user: webadmin1
-  - user: webadmin2
+
